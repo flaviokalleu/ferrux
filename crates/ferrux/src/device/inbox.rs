@@ -16,8 +16,10 @@ use crate::{AttrValue, KeyPair};
 pub enum UndecryptableReason {
     Signal(SignalError),
     BadPadding,
-    /// Sem `enc` ou tipo ainda não tratado (ex.: `skmsg` sem a Sender Key).
+    /// Sem `enc` ou tipo ainda não tratado.
     Unsupported,
+    /// `skmsg` de um remetente cuja Sender Key não temos (whatsmeow `ErrNoSenderKeyForUser`).
+    NoSenderKey,
 }
 
 /// Evento entregue ao consumidor.
@@ -43,6 +45,14 @@ pub enum Event {
     },
     /// A identidade do remetente mudou (reinstalação ou novo aparelho).
     IdentityChanged { sender: String },
+    /// O push name de um contato mudou (whatsmeow `events.PushName`); `old`
+    /// vazio na primeira vez. Sai depois de o nome novo estar gravado.
+    PushNameChanged {
+        jid: crate::Jid,
+        alt: Option<crate::Jid>,
+        old: String,
+        new: String,
+    },
 }
 
 impl std::fmt::Debug for Event {
@@ -51,6 +61,8 @@ impl std::fmt::Debug for Event {
             Self::Message { id, content, .. } => write!(f, "Message({id}, {content:?})"),
             Self::Undecryptable { id, reason, .. } => write!(f, "Undecryptable({id}, {reason:?})"),
             Self::IdentityChanged { .. } => f.write_str("IdentityChanged(..)"),
+            // Nomes são dados pessoais: fora do `Debug`.
+            Self::PushNameChanged { .. } => f.write_str("PushNameChanged(..)"),
         }
     }
 }
@@ -166,6 +178,12 @@ pub fn receive(
     };
 
     let mut next = state.clone();
+    // Decifra pelo LID quando o remetente veio pelo número e o LID é conhecido.
+    let crypto = match message.participant.as_ref().unwrap_or(&message.from) {
+        AttrValue::Jid(jid) => next.lid_crypto_address(jid, message.sender_alt.as_ref()),
+        AttrValue::Text(_) => None,
+    }
+    .unwrap_or_else(|| sender.clone());
     let mut events = Vec::new();
     let mut body = None;
     let mut only_distribution = false;
@@ -174,8 +192,8 @@ pub fn receive(
         .iter()
         .find(|e| e.kind != EncKind::SenderKey)
     {
-        match decrypt_pairwise(state, &mut next, &sender, enc, new_ratchet, &mut events)
-            .and_then(|b| process_distribution(&mut next, &sender, &b).map(|has| (b, has)))
+        match decrypt_pairwise(state, &mut next, &crypto, enc, new_ratchet, &mut events)
+            .and_then(|b| process_distribution(&mut next, &crypto, &b).map(|has| (b, has)))
         {
             Ok((b, has_distribution)) => {
                 only_distribution = has_distribution
@@ -192,9 +210,9 @@ pub fn receive(
     {
         let Some(record) = next
             .sender_keys
-            .get_mut(&DeviceState::sender_key_name(&chat, &sender))
+            .get_mut(&DeviceState::sender_key_name(&chat, &crypto))
         else {
-            return undecryptable(UndecryptableReason::Signal(SignalError::NoSession));
+            return undecryptable(UndecryptableReason::NoSenderKey);
         };
         let plaintext = match record.decrypt(&enc.ciphertext) {
             Ok(p) => p,

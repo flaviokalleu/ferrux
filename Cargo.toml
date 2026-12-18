@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/ferrux"]
+members = ["crates/ferrux", "crates/ferrux-api"]
 
 [workspace.package]
 edition = "2024"

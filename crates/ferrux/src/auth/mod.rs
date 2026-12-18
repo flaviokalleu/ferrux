@@ -12,5 +12,6 @@ pub use pair_code::{
 };
 pub use pairing::{
     PAIR_CLIENT_OTHER_WEB, PairError, PairSuccess, QR_LINK_PREFIX, pair_device_ack,
-    pair_device_refs, pair_device_sign, pair_error, qr_code, verify_pair_success,
+    pair_device_refs, pair_device_sign, pair_error, pair_success_jids, qr_code,
+    verify_pair_success,
 };

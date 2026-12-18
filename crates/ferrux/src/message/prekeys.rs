@@ -65,3 +65,52 @@ pub fn parse_prekey_bundle(user: &Node) -> Result<PreKeyBundle, PreKeyError> {
         pre_key: child(keys, "key").map(prekey).transpose()?,
     })
 }
+
+/// `<iq xmlns="encrypt" type="get" to="s.whatsapp.net"><key><user jid
+/// reason="identity"/>…</key></iq>` (whatsmeow `fetchPreKeys`).
+pub fn prekey_query(id: &str, users: &[crate::Jid]) -> Node {
+    let users = users
+        .iter()
+        .map(|jid| Node {
+            tag: "user".to_owned(),
+            attrs: vec![
+                ("jid".to_owned(), crate::AttrValue::Jid(jid.clone())),
+                (
+                    "reason".to_owned(),
+                    crate::AttrValue::Text("identity".to_owned()),
+                ),
+            ],
+            content: Content::None,
+        })
+        .collect();
+    let key = Node {
+        tag: "key".to_owned(),
+        attrs: Vec::new(),
+        content: Content::Nodes(users),
+    };
+    crate::iq::info_query(
+        id,
+        "encrypt",
+        false,
+        crate::iq::server_jid(),
+        Content::Nodes(vec![key]),
+    )
+}
+
+/// Pacotes de uma resposta a [`prekey_query`], por usuário (`<list><user jid>`).
+pub fn parse_prekey_response(iq: &Node) -> Vec<(crate::Jid, Result<PreKeyBundle, PreKeyError>)> {
+    let Some(list) = child(iq, "list") else {
+        return Vec::new();
+    };
+    let Content::Nodes(users) = &list.content else {
+        return Vec::new();
+    };
+    users
+        .iter()
+        .filter(|u| u.tag == "user")
+        .filter_map(|u| match u.attr("jid") {
+            Some(crate::AttrValue::Jid(jid)) => Some((jid.clone(), parse_prekey_bundle(u))),
+            _ => None,
+        })
+        .collect()
+}

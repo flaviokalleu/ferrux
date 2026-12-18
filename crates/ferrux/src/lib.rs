@@ -1,8 +1,9 @@
 //! Ferrux: biblioteca não oficial do WhatsApp em Rust nativo.
 //!
-//! Estado atual: leitura local dos quadros binários de entrada e decodificação
-//! do nó binário.
-//! Não há conexão com o WhatsApp.
+//! Implementa localmente quadros, nó binário, Noise, Signal, pareamento,
+//! mensagens 1:1 e de grupo, mídia, History Sync, App State Sync, estado
+//! persistente e o laço da sessão. Nenhum fluxo foi validado contra o WhatsApp
+//! real (veja `PROGRESS.md`).
 //!
 //! ```
 //! use ferrux::FrameReader;
@@ -14,20 +15,31 @@
 //! # Ok::<(), ferrux::FrameError>(())
 //! ```
 
+#![forbid(unsafe_code)]
+
 pub mod appstate;
 pub mod auth;
 mod binary;
 mod cert;
+pub mod client;
+pub mod contacts;
 pub mod device;
 mod frame;
+pub mod group;
 mod handshake;
 pub mod history;
+pub mod iq;
 mod keys;
+pub mod lease;
 pub mod media;
 pub mod message;
+pub mod newsletter;
 mod noise;
+pub mod presence;
+pub mod profile;
 pub mod reconnect;
 pub mod signal;
+pub mod status;
 pub mod store;
 mod transport;
 mod xeddsa;

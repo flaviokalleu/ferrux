@@ -230,6 +230,23 @@ pub fn pair_device_refs(pair_device: &Node) -> Vec<String> {
         .collect()
 }
 
+/// JIDs da conta no `pair-success`: `<device jid lid>` (whatsmeow
+/// `handlePairSuccess`). Guarde com `Device::set_own_jid`.
+pub fn pair_success_jids(pair_success: &Node) -> Option<(Jid, Option<Jid>)> {
+    let Content::Nodes(children) = &pair_success.content else {
+        return None;
+    };
+    let device = children.iter().find(|c| c.tag == "device")?;
+    let Some(AttrValue::Jid(jid)) = device.attr("jid") else {
+        return None;
+    };
+    let lid = match device.attr("lid") {
+        Some(AttrValue::Jid(lid)) => Some(lid.clone()),
+        _ => None,
+    };
+    Some((jid.clone(), lid))
+}
+
 /// Confirmação do `iq` que trouxe o `pair-device`.
 pub fn pair_device_ack(iq_id: &str) -> Node {
     iq(iq_id, "result", Content::None)

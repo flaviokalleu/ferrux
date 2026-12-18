@@ -34,6 +34,9 @@ pub enum StoreError {
     },
     /// O gerador aleatório do sistema falhou.
     Random,
+    /// O lease desta sessão passou para outro worker ou expirou: gravar
+    /// sobrescreveria o estado do novo dono.
+    Fenced,
 }
 
 impl fmt::Display for StoreError {
@@ -44,6 +47,7 @@ impl fmt::Display for StoreError {
             Self::Authentication => f.write_str("chave errada ou arquivo de estado adulterado"),
             Self::TooLarge { len } => write!(f, "arquivo de estado grande demais ({len} bytes)"),
             Self::Random => f.write_str("falha do gerador aleatório"),
+            Self::Fenced => f.write_str("este worker não é mais o dono da sessão"),
         }
     }
 }
@@ -60,6 +64,23 @@ impl std::error::Error for StoreError {
 impl From<io::Error> for StoreError {
     fn from(err: io::Error) -> Self {
         Self::Io(err)
+    }
+}
+
+/// Operações de armazenamento que o [`crate::device::Device`] usa: ler e
+/// substituir o estado inteiro de forma atômica.
+pub trait StateStore {
+    fn load(&self) -> Result<Option<Zeroizing<Vec<u8>>>, StoreError>;
+    fn save(&self, plaintext: &[u8]) -> Result<(), StoreError>;
+}
+
+impl StateStore for EncryptedStore {
+    fn load(&self) -> Result<Option<Zeroizing<Vec<u8>>>, StoreError> {
+        EncryptedStore::load(self)
+    }
+
+    fn save(&self, plaintext: &[u8]) -> Result<(), StoreError> {
+        EncryptedStore::save(self, plaintext)
     }
 }
 
@@ -167,5 +188,16 @@ impl EncryptedStore {
             let _ = fs::remove_file(&tmp);
         }
         Ok(written?)
+    }
+
+    /// Copia o estado para `dest`, decifrando aqui e cifrando com a chave de
+    /// `dest`: serve para backup, restauração e troca de chave. Confere a
+    /// integridade antes de gravar; `false` se não há estado a copiar.
+    pub fn copy_to(&self, dest: &EncryptedStore) -> Result<bool, StoreError> {
+        let Some(plaintext) = self.load()? else {
+            return Ok(false);
+        };
+        dest.save(&plaintext)?;
+        Ok(true)
     }
 }

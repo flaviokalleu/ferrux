@@ -30,6 +30,17 @@ pub struct DeviceState {
     /// Sender Keys por `grupo|remetente` (`grupo|` para a própria).
     pub(crate) sender_keys: BTreeMap<String, SenderKeyRecord>,
     pub(crate) seen: VecDeque<String>,
+    /// `ADVSignedDeviceIdentity` recebido no pareamento (`PairSuccess::account`),
+    /// enviado em recibos de retentativa como `device-identity`.
+    pub(crate) account: Option<Vec<u8>>,
+    /// Usuário PN → usuário LID, e o inverso (sempre em par).
+    pub(crate) lid_by_pn: BTreeMap<String, String>,
+    pub(crate) pn_by_lid: BTreeMap<String, String>,
+    /// Nomes por `usuario@servidor`.
+    pub(crate) contacts: BTreeMap<String, super::contacts::ContactNames>,
+    /// Usuários da própria conta (número e LID), do `pair-success`.
+    pub(crate) own_pn: Option<String>,
+    pub(crate) own_lid: Option<String>,
 }
 
 impl std::fmt::Debug for DeviceState {
@@ -67,7 +78,17 @@ impl DeviceState {
             identities: BTreeMap::new(),
             sender_keys: BTreeMap::new(),
             seen: VecDeque::new(),
+            account: None,
+            lid_by_pn: BTreeMap::new(),
+            pn_by_lid: BTreeMap::new(),
+            contacts: BTreeMap::new(),
+            own_pn: None,
+            own_lid: None,
         }
+    }
+
+    pub fn account(&self) -> Option<&[u8]> {
+        self.account.as_deref()
     }
 
     pub fn local(&self) -> &LocalIdentity {

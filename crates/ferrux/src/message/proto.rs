@@ -98,6 +98,11 @@ pub(super) struct ReactionProto {
 pub(super) const PROTOCOL_REVOKE: i32 = 0;
 pub(super) const PROTOCOL_HISTORY_SYNC_NOTIFICATION: i32 = 5;
 pub(super) const PROTOCOL_MESSAGE_EDIT: i32 = 14;
+/// `PEER_DATA_OPERATION_REQUEST_MESSAGE` = 16 e `..._RESPONSE_MESSAGE` = 17.
+pub(super) const PROTOCOL_PEER_REQUEST: i32 = 16;
+pub(super) const PROTOCOL_PEER_RESPONSE: i32 = 17;
+/// `PeerDataOperationRequestType.PLACEHOLDER_MESSAGE_RESEND`.
+pub(super) const PEER_PLACEHOLDER_RESEND: i32 = 4;
 
 #[derive(Clone, PartialEq, prost::Message)]
 pub(super) struct ProtocolProto {
@@ -111,6 +116,49 @@ pub(super) struct ProtocolProto {
     pub edited_message: Option<MessageProto>,
     #[prost(int64, optional, tag = "15")]
     pub timestamp_ms: Option<i64>,
+    #[prost(message, optional, tag = "16")]
+    pub peer_request: Option<PeerRequestProto>,
+    #[prost(message, optional, tag = "17")]
+    pub peer_response: Option<PeerResponseProto>,
+}
+
+/// `PeerDataOperationRequestMessage` (só o reenvio de mensagem indisponível).
+#[derive(Clone, PartialEq, prost::Message)]
+pub(super) struct PeerRequestProto {
+    #[prost(int32, optional, tag = "1")]
+    pub kind: Option<i32>,
+    #[prost(message, repeated, tag = "5")]
+    pub placeholder_resend: Vec<PlaceholderResendRequestProto>,
+}
+
+#[derive(Clone, PartialEq, prost::Message)]
+pub(super) struct PlaceholderResendRequestProto {
+    #[prost(message, optional, tag = "1")]
+    pub key: Option<MessageKeyProto>,
+}
+
+/// `PeerDataOperationRequestResponseMessage`.
+#[derive(Clone, PartialEq, prost::Message)]
+pub(super) struct PeerResponseProto {
+    #[prost(int32, optional, tag = "1")]
+    pub kind: Option<i32>,
+    #[prost(string, optional, tag = "2")]
+    pub stanza_id: Option<String>,
+    #[prost(message, repeated, tag = "3")]
+    pub results: Vec<PeerResultProto>,
+}
+
+#[derive(Clone, PartialEq, prost::Message)]
+pub(super) struct PeerResultProto {
+    #[prost(message, optional, tag = "4")]
+    pub placeholder_resend: Option<PlaceholderResendResponseProto>,
+}
+
+#[derive(Clone, PartialEq, prost::Message)]
+pub(super) struct PlaceholderResendResponseProto {
+    /// `WebMessageInfo` serializado.
+    #[prost(bytes = "vec", optional, tag = "1")]
+    pub web_message_info: Option<Vec<u8>>,
 }
 
 #[derive(Clone, PartialEq, prost::Message)]

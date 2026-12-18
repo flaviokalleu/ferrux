@@ -107,7 +107,7 @@ fn texts(events: &[Event]) -> Vec<(String, String)> {
 
 #[test]
 fn phash_igual_ao_whatsmeow() {
-    // Valor de participantListHashV2 (fixtures/whatsmeow_phash_vector_test.go).
+    // Valor de participantListHashV2 (fixtures/geradores/whatsmeow_phash_vector_test.go).
     let devices = [
         device("5511900000002", 0, 0),
         device("5511900000002", 3, 0),

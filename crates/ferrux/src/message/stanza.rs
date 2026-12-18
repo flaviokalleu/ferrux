@@ -82,6 +82,10 @@ pub struct IncomingMessage {
     pub from: AttrValue,
     /// Remetente dentro de um grupo.
     pub participant: Option<AttrValue>,
+    /// O outro endereço do remetente (número ou LID), como `SenderAlt` no
+    /// whatsmeow: `participant_pn`/`participant_lid` em grupos,
+    /// `sender_pn`/`sender_lid` em conversas individuais.
+    pub sender_alt: Option<Jid>,
     pub kind: String,
     pub timestamp: Option<u64>,
     pub encrypted: Vec<EncPayload>,
@@ -110,9 +114,32 @@ pub fn parse_incoming(node: &Node) -> Option<IncomingMessage> {
         Content::Nodes(children) => children.iter().filter_map(parse_enc).collect(),
         _ => Vec::new(),
     };
+    let jid_attr = |key| match node.attr(key) {
+        Some(AttrValue::Jid(jid)) => Some(jid.clone()),
+        _ => None,
+    };
+    let is_lid = |jid: &Jid| match jid {
+        Jid::Pair { server, .. } => server == "lid" || server == "hosted.lid",
+        Jid::Device { domain_type, .. } => matches!(domain_type, 0x01 | 0x81),
+        _ => false,
+    };
+    let from = node.attr("from")?.clone();
+    let sender_alt = match &from {
+        AttrValue::Jid(Jid::Pair { server, .. }) if server == "g.us" || server == "broadcast" => {
+            jid_attr("participant_pn").or_else(|| {
+                (text_attr("addressing_mode").as_deref() != Some("lid"))
+                    .then(|| jid_attr("participant_lid"))
+                    .flatten()
+            })
+        }
+        AttrValue::Jid(sender) if is_lid(sender) => jid_attr("sender_pn"),
+        AttrValue::Jid(_) => jid_attr("sender_lid"),
+        AttrValue::Text(_) => None,
+    };
     Some(IncomingMessage {
         id: text_attr("id")?,
-        from: node.attr("from")?.clone(),
+        sender_alt,
+        from,
         participant: node.attr("participant").cloned(),
         kind: text_attr("type").unwrap_or_default(),
         timestamp: text_attr("t").and_then(|t| t.parse().ok()),

@@ -164,3 +164,70 @@ fn refs_do_pair_device_e_confirmacao() {
     assert_eq!(ack.attr("type"), Some(&AttrValue::Text("result".into())));
     assert_eq!(ack.attr("id"), Some(&AttrValue::Text("x1".into())));
 }
+
+#[test]
+fn jids_da_conta_vem_do_pair_success_e_ficam_gravados() {
+    use ferrux::Jid;
+    use ferrux::auth::pair_success_jids;
+    use ferrux::device::{Device, DeviceState};
+    use ferrux::store::EncryptedStore;
+
+    let pn = Jid::Device {
+        user: "5511900000002".into(),
+        domain_type: 0,
+        device: 7,
+    };
+    let lid = Jid::Device {
+        user: "930".into(),
+        domain_type: 1,
+        device: 7,
+    };
+    let device_node = Node {
+        tag: "device".into(),
+        attrs: vec![
+            ("jid".into(), AttrValue::Jid(pn.clone())),
+            ("lid".into(), AttrValue::Jid(lid.clone())),
+        ],
+        content: Content::None,
+    };
+    let success = Node {
+        tag: "pair-success".into(),
+        attrs: vec![],
+        content: Content::Nodes(vec![device_node]),
+    };
+    let (jid, own_lid) = pair_success_jids(&success).unwrap();
+    assert_eq!((&jid, own_lid.as_ref()), (&pn, Some(&lid)));
+    assert!(
+        pair_success_jids(&Node {
+            tag: "pair-success".into(),
+            attrs: vec![],
+            content: Content::None
+        })
+        .is_none()
+    );
+
+    let dir = std::env::temp_dir().join(format!("ferrux-conta-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let open = || {
+        Device::open(EncryptedStore::new(dir.join("d.bin"), &[5; 32]), || {
+            DeviceState::new(5, KeyPair::generate(), KeyPair::generate(), &[5; 64])
+        })
+        .unwrap()
+    };
+    open().set_own_jid(&jid, own_lid.as_ref()).unwrap();
+    let reopened = open();
+    let own_pn = Jid::Pair {
+        user: Some("5511900000002".into()),
+        server: "s.whatsapp.net".into(),
+    };
+    assert_eq!(
+        reopened.state().lid_for_pn(&own_pn),
+        Some(Jid::Pair {
+            user: Some("930".into()),
+            server: "lid".into()
+        }),
+        "par da própria conta gravado"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

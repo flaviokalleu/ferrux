@@ -138,6 +138,17 @@ pub enum MessageContent {
     },
     /// Bloco de histórico disponível (só leitura; vem dos próprios dispositivos).
     HistorySync(Box<HistoryNotification>),
+    /// Pedido ao aparelho principal das mensagens que não deu para decifrar
+    /// (whatsmeow `BuildUnavailableMessageRequest`).
+    RequestUnavailable {
+        keys: Vec<MessageKey>,
+    },
+    /// Resposta do aparelho principal a esse pedido (`request_id` = ID da
+    /// stanza do pedido), com as mensagens já decifradas.
+    UnavailableResponse {
+        request_id: String,
+        messages: Vec<crate::history::HistoryMessage>,
+    },
     /// Tipo ainda não tratado.
     Unsupported,
 }
@@ -153,6 +164,8 @@ impl std::fmt::Debug for MessageContent {
             Self::Location { .. } => "Location(..)",
             Self::LiveLocation { .. } => "LiveLocation(..)",
             Self::HistorySync(_) => "HistorySync(..)",
+            Self::RequestUnavailable { .. } => "RequestUnavailable(..)",
+            Self::UnavailableResponse { .. } => "UnavailableResponse(..)",
             Self::Unsupported => "Unsupported",
         })
     }
@@ -291,6 +304,44 @@ impl MessageContent {
                 }),
                 ..Default::default()
             },
+            Self::RequestUnavailable { keys } => MessageProto {
+                protocol: Some(Box::new(ProtocolProto {
+                    kind: Some(PROTOCOL_PEER_REQUEST),
+                    peer_request: Some(PeerRequestProto {
+                        kind: Some(PEER_PLACEHOLDER_RESEND),
+                        placeholder_resend: keys
+                            .iter()
+                            .map(|k| PlaceholderResendRequestProto {
+                                key: Some(key_to_proto(k)),
+                            })
+                            .collect(),
+                    }),
+                    ..Default::default()
+                })),
+                ..Default::default()
+            },
+            Self::UnavailableResponse {
+                request_id,
+                messages,
+            } => MessageProto {
+                protocol: Some(Box::new(ProtocolProto {
+                    kind: Some(PROTOCOL_PEER_RESPONSE),
+                    peer_response: Some(PeerResponseProto {
+                        kind: Some(PEER_PLACEHOLDER_RESEND),
+                        stanza_id: Some(request_id.clone()),
+                        results: messages
+                            .iter()
+                            .map(|m| PeerResultProto {
+                                placeholder_resend: Some(PlaceholderResendResponseProto {
+                                    web_message_info: Some(crate::history::encode_web_message(m)),
+                                }),
+                            })
+                            .collect(),
+                    }),
+                    ..Default::default()
+                })),
+                ..Default::default()
+            },
             Self::HistorySync(_) | Self::Unsupported => MessageProto::default(),
         };
         proto.encode_to_vec()
@@ -366,6 +417,36 @@ impl MessageContent {
                         timestamp_ms: p.timestamp_ms.unwrap_or(0),
                     },
                     None => Self::Unsupported,
+                },
+                Some(PROTOCOL_PEER_REQUEST) => match p.peer_request {
+                    Some(r) if r.kind == Some(PEER_PLACEHOLDER_RESEND) => {
+                        Self::RequestUnavailable {
+                            keys: r
+                                .placeholder_resend
+                                .into_iter()
+                                .map(|x| key_from_proto(x.key))
+                                .collect(),
+                        }
+                    }
+                    _ => Self::Unsupported,
+                },
+                // Itens ilegíveis são omitidos, como no whatsmeow (`handlePlaceholderResendResponse`).
+                Some(PROTOCOL_PEER_RESPONSE) => match p.peer_response {
+                    Some(r) if r.kind == Some(PEER_PLACEHOLDER_RESEND) => {
+                        Self::UnavailableResponse {
+                            request_id: r.stanza_id.unwrap_or_default(),
+                            messages: r
+                                .results
+                                .iter()
+                                .filter_map(|x| {
+                                    crate::history::decode_web_message(
+                                        x.placeholder_resend.as_ref()?.web_message_info.as_ref()?,
+                                    )
+                                })
+                                .collect(),
+                        }
+                    }
+                    _ => Self::Unsupported,
                 },
                 Some(PROTOCOL_HISTORY_SYNC_NOTIFICATION) => p
                     .history_sync_notification
@@ -456,6 +537,11 @@ pub fn sender_key_distribution_message(group_jid: &str, distribution: &[u8]) -> 
 pub fn parse_sender_key_distribution(bytes: &[u8]) -> Option<(String, Vec<u8>)> {
     let skdm = MessageProto::decode(bytes).ok()?.sender_key_distribution?;
     Some((skdm.group_id?, skdm.axolotl?))
+}
+
+/// Serializa uma `MessageKey`.
+pub(crate) fn encode_key(key: &MessageKey) -> Vec<u8> {
+    key_to_proto(key).encode_to_vec()
 }
 
 /// Lê uma `MessageKey` serializada (usada no History Sync).

@@ -207,5 +207,99 @@ pub fn ack_for(node: &Node) -> Option<Node> {
     {
         attrs.push(("type".to_owned(), kind.clone()));
     }
-    Some(Node { tag: "ack".to_owned(), attrs, content: Content::None })
+    Some(Node {
+        tag: "ack".to_owned(),
+        attrs,
+        content: Content::None,
+    })
+}
+
+/// Chaves anexadas ao recibo de retentativa para o remetente refazer a
+/// sessão (whatsmeow `sendRetryReceipt`, bloco `keys`).
+#[derive(Clone, PartialEq, Eq)]
+pub struct RetryKeys {
+    pub identity: [u8; 32],
+    pub pre_key: (u32, [u8; 32]),
+    pub signed_pre_key: (u32, [u8; 32], [u8; 64]),
+    /// `ADVSignedDeviceIdentity` da conta.
+    pub device_identity: Vec<u8>,
+}
+
+impl std::fmt::Debug for RetryKeys {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RetryKeys")
+            .field("pre_key_id", &self.pre_key.0)
+            .finish_non_exhaustive()
+    }
+}
+
+fn bytes_node(tag: &str, bytes: &[u8]) -> Node {
+    Node {
+        tag: tag.to_owned(),
+        attrs: vec![],
+        content: Content::Bytes(bytes.to_vec()),
+    }
+}
+
+/// `preKeyToNode`: ID em 3 bytes big-endian.
+fn key_node(tag: &str, id: u32, public: &[u8; 32], signature: Option<&[u8; 64]>) -> Node {
+    let mut children = vec![
+        bytes_node("id", &id.to_be_bytes()[1..]),
+        bytes_node("value", public),
+    ];
+    if let Some(signature) = signature {
+        children.push(bytes_node("signature", signature));
+    }
+    Node {
+        tag: tag.to_owned(),
+        attrs: vec![],
+        content: Content::Nodes(children),
+    }
+}
+
+/// Recibo `type="retry"` para uma mensagem que não decifrou: pede ao
+/// remetente que reenvie. `keys` vai a partir da segunda tentativa.
+pub fn retry_receipt(
+    message: &Node,
+    count: u32,
+    registration_id: u32,
+    keys: Option<&RetryKeys>,
+) -> Option<Node> {
+    let AttrValue::Text(id) = message.attr("id")? else {
+        return None;
+    };
+    let mut receipt = receipt_for(message, id, &ReceiptKind::Retry)?;
+    let mut retry_attrs = vec![
+        ("count".to_owned(), AttrValue::Text(count.to_string())),
+        ("id".to_owned(), AttrValue::Text(id.clone())),
+    ];
+    if let Some(t) = message.attr("t") {
+        retry_attrs.push(("t".to_owned(), t.clone()));
+    }
+    retry_attrs.push(("v".to_owned(), AttrValue::Text("1".to_owned())));
+    let mut children = vec![
+        Node {
+            tag: "retry".to_owned(),
+            attrs: retry_attrs,
+            content: Content::None,
+        },
+        bytes_node("registration", &registration_id.to_be_bytes()),
+    ];
+    if let Some(keys) = keys {
+        let (pre_id, pre_public) = &keys.pre_key;
+        let (signed_id, signed_public, signature) = &keys.signed_pre_key;
+        children.push(Node {
+            tag: "keys".to_owned(),
+            attrs: vec![],
+            content: Content::Nodes(vec![
+                bytes_node("type", &[crate::signal::DJB_TYPE]),
+                bytes_node("identity", &keys.identity),
+                key_node("key", *pre_id, pre_public, None),
+                key_node("skey", *signed_id, signed_public, Some(signature)),
+                bytes_node("device-identity", &keys.device_identity),
+            ]),
+        });
+    }
+    receipt.content = Content::Nodes(children);
+    Some(receipt)
 }
