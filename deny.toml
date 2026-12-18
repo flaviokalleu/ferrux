@@ -1,0 +1,42 @@
+# Política de dependências do Ferrux (cargo-deny 0.22).
+
+[graph]
+all-features = true
+
+[advisories]
+# Avisos de segurança e crates sem manutenção falham a verificação.
+unmaintained = "all"
+yanked = "deny"
+
+[licenses]
+# Licenças permissivas compatíveis com MIT OR Apache-2.0.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+    "0BSD",
+    "BSD-1-Clause",
+    # Dados das raízes TLS (webpki-roots).
+    "CDLA-Permissive-2.0",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# O TLS usa ring (exceção registrada em docs/auditoria.md); aws-lc e OpenSSL não entram.
+deny = [
+    { crate = "aws-lc-rs" },
+    { crate = "aws-lc-sys" },
+    { crate = "openssl" },
+    { crate = "openssl-sys" },
+    { crate = "native-tls" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

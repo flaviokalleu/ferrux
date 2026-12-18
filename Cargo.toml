@@ -1,0 +1,8 @@
+[workspace]
+resolver = "3"
+members = ["crates/ferrux"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.88"
+license = "MIT OR Apache-2.0"

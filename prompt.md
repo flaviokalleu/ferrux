@@ -206,3 +206,11 @@ cargo test --workspace
 Resuma a mudança e os comandos executados com contagens de testes aprovados, falhos e ignorados. Para cada fluxo, informe **resultado esperado, resultado observado, evidência e estado**. Use `validado localmente`, `validado de ponta a ponta em ambiente real`, `falhou` ou `bloqueado`.
 
 Na meta completa, confronte a versão final com cada requisito das fases 0 a 11 e com os cenários de ponta a ponta. Relate falhas corrigidas, riscos pendentes e o próximo passo. Não prometa ausência de erros. Só declare o projeto pronto quando todos os requisitos obrigatórios estiverem implementados e validados.
+
+## Comando para iniciar a meta completa no Claude Code
+
+Na raiz do projeto, envie esta linha no [modo de metas do Claude Code](https://code.claude.com/docs/en/goal). Em caso de interrupção, a mesma meta pode ser retomada a partir das evidências em `PROGRESS.md`.
+
+```text
+/goal Execute o Ferrux completo conforme CLAUDE.md e prompt.md, das fases 0 a 11, sem parar para confirmação entre fases. Implemente, teste e corrija cada entrega. Registre as evidências em PROGRESS.md e continue as tarefas independentes se houver bloqueios. Conclua somente com todos os requisitos obrigatórios validados na versão final, incluindo testes reais de ponta a ponta em ambiente autorizado.
+```
