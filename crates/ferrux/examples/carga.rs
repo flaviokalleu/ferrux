@@ -37,7 +37,7 @@ impl StateStore for MemoryStore {
     }
 }
 
-/// Entrega a fila e depois espera para sempre; conta o que a sessão envia.
+/// Entrega a fila e depois espera para sempre; conta os recibos enviados.
 #[derive(Default)]
 struct Queue {
     incoming: VecDeque<Node>,
@@ -45,8 +45,26 @@ struct Queue {
 }
 
 impl NodeStream for Queue {
-    async fn send_node(&mut self, _node: &Node) -> Result<(), ConnectionError> {
-        self.sent += 1;
+    /// Responde ao keepalive como o servidor; sem isso, sessões com a fase
+    /// ativa acima de 40 s terminariam por `KeepaliveTimeout`.
+    async fn send_node(&mut self, node: &Node) -> Result<(), ConnectionError> {
+        if node.attr("xmlns") == Some(&AttrValue::Text("w:p".into())) {
+            self.incoming.push_back(Node {
+                tag: "iq".into(),
+                attrs: vec![
+                    (
+                        "id".into(),
+                        node.attr("id")
+                            .cloned()
+                            .unwrap_or(AttrValue::Text(String::new())),
+                    ),
+                    ("type".into(), AttrValue::Text("result".into())),
+                ],
+                content: Content::None,
+            });
+        } else if node.tag == "receipt" {
+            self.sent += 1;
+        }
         Ok(())
     }
 
