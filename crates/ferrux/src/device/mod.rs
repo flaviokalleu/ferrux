@@ -21,6 +21,7 @@ use crate::message::{
 use crate::signal::{PreKeyBundle, SenderKeyRecord, SignalError};
 use crate::store::{EncryptedStore, StateStore, StoreError};
 use crate::{AttrValue, Jid, KeyPair, Node};
+use std::sync::Arc;
 
 #[derive(Debug)]
 #[non_exhaustive]
@@ -296,10 +297,16 @@ fn own_sender_key<'a>(
         let key_id = u32::from_be_bytes(key_id) & 0x7FFF_FFFF;
         next.sender_keys.insert(
             own.clone(),
-            SenderKeyRecord::create_own(key_id, chain_key, KeyPair::generate()),
+            Arc::new(SenderKeyRecord::create_own(
+                key_id,
+                chain_key,
+                KeyPair::generate(),
+            )),
         );
     }
-    Ok(next.sender_keys.get_mut(&own).expect("inserida acima"))
+    Ok(Arc::make_mut(
+        next.sender_keys.get_mut(&own).expect("inserida acima"),
+    ))
 }
 
 /// Resultado de `Device::encrypt_for_group`.
@@ -333,7 +340,7 @@ fn encrypt_pairwise(
 ) -> Result<(EncKind, Node), DeviceError> {
     let padded = pad(plaintext, random_byte()?);
     let local = next.local.clone();
-    let session = next.sessions.entry(address.to_owned()).or_default();
+    let session = Arc::make_mut(next.sessions.entry(address.to_owned()).or_default());
     if !session.has_session() {
         let bundle = bundle.ok_or(DeviceError::NoSession)?;
         session

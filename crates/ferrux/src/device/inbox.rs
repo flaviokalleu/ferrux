@@ -9,6 +9,7 @@ use crate::message::{
 };
 use crate::signal::{SenderKeyDistribution, SignalError};
 use crate::{AttrValue, KeyPair};
+use std::sync::Arc;
 
 /// Motivo de uma mensagem não decifrada.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,7 +101,7 @@ fn decrypt_pairwise(
     new_ratchet: &mut dyn FnMut() -> KeyPair,
     events: &mut Vec<Event>,
 ) -> Result<Vec<u8>, UndecryptableReason> {
-    let session = next.sessions.entry(sender.to_owned()).or_default();
+    let session = Arc::make_mut(next.sessions.entry(sender.to_owned()).or_default());
     let mut sender_identity = None;
     let (plaintext, used_pre_key) = match enc.kind {
         EncKind::PreKey => session
@@ -150,10 +151,12 @@ fn process_distribution(
         return Ok(false);
     };
     let distribution = SenderKeyDistribution::parse(&bytes).map_err(UndecryptableReason::Signal)?;
-    next.sender_keys
-        .entry(DeviceState::sender_key_name(&group, sender))
-        .or_default()
-        .process(&distribution);
+    Arc::make_mut(
+        next.sender_keys
+            .entry(DeviceState::sender_key_name(&group, sender))
+            .or_default(),
+    )
+    .process(&distribution);
     Ok(true)
 }
 
@@ -211,6 +214,7 @@ pub fn receive(
         let Some(record) = next
             .sender_keys
             .get_mut(&DeviceState::sender_key_name(&chat, &crypto))
+            .map(Arc::make_mut)
         else {
             return undecryptable(UndecryptableReason::NoSenderKey);
         };

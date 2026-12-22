@@ -2,6 +2,7 @@
 //! conhecidas e IDs de mensagens já processadas.
 
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::Arc;
 
 use crate::KeyPair;
 use crate::signal::{LocalIdentity, PreKeyBundle, SenderKeyRecord, Session, sign_prekey};
@@ -25,10 +26,11 @@ pub struct DeviceState {
     pub(crate) signed_pre_key: SignedPreKey,
     pub(crate) pre_keys: BTreeMap<u32, KeyPair>,
     pub(crate) next_pre_key_id: u32,
-    pub(crate) sessions: BTreeMap<String, Session>,
+    /// Em `Arc`: clonar o estado copia ponteiros, e mudar uma sessão copia só ela.
+    pub(crate) sessions: BTreeMap<String, Arc<Session>>,
     pub(crate) identities: BTreeMap<String, [u8; 32]>,
     /// Sender Keys por `grupo|remetente` (`grupo|` para a própria).
-    pub(crate) sender_keys: BTreeMap<String, SenderKeyRecord>,
+    pub(crate) sender_keys: BTreeMap<String, Arc<SenderKeyRecord>>,
     pub(crate) seen: VecDeque<String>,
     /// `ADVSignedDeviceIdentity` recebido no pareamento (`PairSuccess::account`),
     /// enviado em recibos de retentativa como `device-identity`.
@@ -121,7 +123,7 @@ impl DeviceState {
     }
 
     pub fn session(&self, address: &str) -> Option<&Session> {
-        self.sessions.get(address)
+        self.sessions.get(address).map(Arc::as_ref)
     }
 
     /// Identidade conhecida de um endereço.
